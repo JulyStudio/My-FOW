@@ -1,0 +1,319 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FOW Map</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+    <script defer src="./src/fow.js"></script>
+    <script defer src="./src/render-planning.js"></script>
+    <script defer src="./src/edit-export-safety.js"></script>
+    <script defer src="./src/fog-overlay.js"></script>
+    <script defer src="./src/amap-config.js"></script>
+    <script defer src="./src/route-planner.js"></script>
+    <script defer src="./src/route-export.js"></script>
+    <script defer src="./src/fog-editor.js"></script>
+    <script defer src="./src/fog-storage.js"></script>
+    <script defer src="./src/ui-shell.js"></script>
+    <script defer src="./src/app.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="app-topbar">
+        <div class="topbar-brand">
+          <p class="topbar-eyebrow">My Fow</p>
+          <span class="topbar-subtitle">路线补盲与迷雾编辑</span>
+        </div>
+
+        <div class="topbar-actions">
+          <button
+            id="toggle-control-panel-btn"
+            type="button"
+            class="icon-button"
+            aria-label="切换控制台"
+          >
+            控制台
+          </button>
+        </div>
+      </header>
+
+      <div class="app-body">
+        <aside id="control-panel" class="control-panel">
+          <div class="workspace-switcher" role="tablist" aria-label="工作区">
+            <button type="button" class="workspace-tab active" data-workspace="fog">
+              迷雾
+            </button>
+            <button type="button" class="workspace-tab" data-workspace="route">
+              路线
+            </button>
+            <button type="button" class="workspace-tab" data-workspace="edit">
+              编辑
+            </button>
+          </div>
+
+          <div class="workspace-stack">
+            <section class="workspace-panel active" data-workspace-panel="fog">
+              <div class="panel-card">
+                <div class="section-head">
+                  <div>
+                    <div class="section-title">存档导入</div>
+                    <div class="section-note">支持 zip 或 Sync 碎片文件</div>
+                  </div>
+                </div>
+
+                <label class="field">
+                  <input id="fog-file-input" type="file" multiple />
+                </label>
+
+                <div id="fog-summary" class="summary-card muted">
+                  未选择文件
+                </div>
+              </div>
+
+              <div class="panel-card">
+                <div class="section-head">
+                  <div>
+                    <div class="section-title">显示设置</div>
+                  </div>
+                </div>
+
+                <div class="field-grid">
+                  <label class="field">
+                    <span>图层透明度</span>
+                    <input
+                      id="fog-opacity"
+                      type="range"
+                      min="0.1"
+                      max="0.9"
+                      step="0.05"
+                      value="0.72"
+                    />
+                  </label>
+
+                  <label class="field">
+                    <span>图层表现</span>
+                    <select id="fog-render-mode">
+                      <option value="fog">显示未探索迷雾</option>
+                      <option value="explored">高亮已探索轨迹</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label class="field">
+                  <span>坐标模式</span>
+                  <div class="segmented-grid coordinate-mode-grid">
+                    <button
+                      type="button"
+                      class="size-btn coordinate-mode-btn active"
+                      data-coordinate-mode="gcj02"
+                    >
+                      按高德坐标纠偏显示
+                    </button>
+                    <button
+                      type="button"
+                      class="size-btn coordinate-mode-btn"
+                      data-coordinate-mode="wgs84"
+                    >
+                      按原始 WGS84 直绘
+                    </button>
+                  </div>
+                  <select id="fog-coordinate-mode" hidden>
+                    <option value="gcj02">按高德坐标纠偏显示</option>
+                    <option value="wgs84">按原始 WGS84 直绘</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="panel-card">
+                <div class="section-head">
+                  <div>
+                    <div class="section-title">高德 API</div>
+                    <div class="section-note">公开仓库不内置 Key，请在这里填写你自己的高德 Key</div>
+                  </div>
+                </div>
+
+                <div class="field-stack">
+                  <label class="field">
+                    <span>行程规划 JS API</span>
+                    <input
+                      id="amap-js-key-input"
+                      type="password"
+                      placeholder="填写高德地图 JS API Key"
+                      autocomplete="new-password"
+                      spellcheck="false"
+                    />
+                  </label>
+
+                  <label class="field">
+                    <span>行程规划 Web API</span>
+                    <input
+                      id="amap-web-service-key-input"
+                      type="password"
+                      placeholder="填写高德 Web Service Key"
+                      autocomplete="new-password"
+                      spellcheck="false"
+                    />
+                  </label>
+                </div>
+
+                <div class="action-row">
+                  <button id="save-amap-config-btn" class="secondary" type="button">
+                    保存 Key
+                  </button>
+                  <button id="clear-amap-config-btn" class="ghost" type="button">
+                    清空自定义 Key
+                  </button>
+                </div>
+
+                <p class="inline-hint">
+                  Key 仅保存在当前浏览器，不会写入仓库。保存后刷新页面，地图加载与路线请求会使用新配置。
+                </p>
+              </div>
+            </section>
+
+            <section class="workspace-panel" data-workspace-panel="route">
+              <div class="panel-card">
+                <label class="field">
+                  <span>出行方式</span>
+                  <select id="route-mode">
+                    <option value="driving">驾车</option>
+                    <option value="walking">步行</option>
+                    <option value="transfer">公共交通</option>
+                  </select>
+                </label>
+
+                <div class="field-stack">
+                  <div class="field search-shell">
+                    <span>起点</span>
+                    <div class="search-row">
+                      <input id="start-search" type="text" placeholder="例如：杭州东站" />
+                      <button id="search-start-btn" class="ghost" disabled>搜索</button>
+                    </div>
+                    <div id="start-suggestions" class="suggestions" hidden></div>
+                  </div>
+
+                  <div class="field search-shell">
+                    <span>终点</span>
+                    <div class="search-row">
+                      <input id="end-search" type="text" placeholder="例如：西湖" />
+                      <button id="search-end-btn" class="ghost" disabled>搜索</button>
+                    </div>
+                    <div id="end-suggestions" class="suggestions" hidden></div>
+                  </div>
+                </div>
+
+                <div class="action-row">
+                  <button id="search-route-btn" class="primary" disabled>规划路线</button>
+                  <button id="clear-route-btn" class="ghost" disabled>清空路线</button>
+                </div>
+
+                <p class="inline-hint">
+                  地图加载后即可开始搜索。选中路线后，相关写入和导出动作会出现在结果面板内。
+                </p>
+              </div>
+            </section>
+
+            <section
+              id="editor-panel"
+              class="workspace-panel"
+              data-workspace-panel="edit"
+            >
+              <div class="panel-card">
+                <div class="action-row single-action">
+                  <button id="toggle-edit-btn" class="secondary">
+                    启用编辑模式
+                  </button>
+                </div>
+
+                <label class="field">
+                  <span>工具模式</span>
+                  <div class="segmented-grid tool-mode-grid">
+                    <button class="tool-btn active" data-tool="brush">笔刷</button>
+                    <button class="tool-btn" data-tool="eraser">橡皮擦</button>
+                    <button class="tool-btn" data-tool="line">连线</button>
+                  </div>
+                </label>
+
+                <label class="field">
+                  <span>画笔大小</span>
+                  <div class="segmented-grid brush-size-grid">
+                    <button class="size-btn active" data-size="1">1x1</button>
+                    <button class="size-btn" data-size="4">4x4</button>
+                    <button class="size-btn" data-size="8">8x8</button>
+                    <button class="size-btn" data-size="16">16x16</button>
+                  </div>
+                </label>
+
+                <div class="editor-actions">
+                  <button id="undo-btn" class="ghost" disabled>撤销</button>
+                  <button id="redo-btn" class="ghost" disabled>重做</button>
+                  <button id="export-edit-btn" class="secondary" disabled>
+                    导出修改
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+        </aside>
+
+        <main class="map-stage">
+          <div class="map-surface">
+            <div class="map-quickbar">
+              <button id="toggle-fog-btn" class="secondary" disabled>隐藏迷雾层</button>
+              <button id="fit-fog-btn" class="ghost" disabled>定位到迷雾范围</button>
+            </div>
+
+            <section id="map-edit-dock" class="map-edit-dock" aria-label="编辑快捷工具">
+              <div class="map-edit-dock-head">
+                <div class="map-edit-dock-title">编辑快捷工具</div>
+                <div class="map-edit-dock-caption">
+                  <span id="map-tool-indicator">笔刷</span>
+                  <span id="map-brush-indicator">1x1</span>
+                </div>
+              </div>
+              <div class="map-edit-dock-actions">
+                <button id="map-toggle-edit-btn" type="button" class="secondary">
+                  启用编辑
+                </button>
+                <button id="map-undo-btn" type="button" class="ghost" disabled>撤销</button>
+                <button id="map-redo-btn" type="button" class="ghost" disabled>重做</button>
+                <button id="map-export-edit-btn" type="button" class="ghost" disabled>
+                  导出修改
+                </button>
+              </div>
+            </section>
+
+            <div id="map"></div>
+
+            <section id="results-panel" class="results-panel">
+              <div class="sheet-handle" aria-hidden="true"></div>
+
+              <div class="results-header">
+                <div class="results-title-group">
+                  <h2>候选路径与补盲建议</h2>
+                </div>
+                <div id="route-summary" class="results-summary muted">
+                  地图加载完成后即可开始规划。
+                </div>
+              </div>
+
+              <div class="results-body">
+                <div id="route-overlap-panel" class="route-overlap-panel muted">
+                  这里会显示各条备选路线与当前迷雾存档的重合度。
+                </div>
+                <div id="route-panel" class="route-panel">
+                  这里会显示高德返回的路线详情。
+                </div>
+              </div>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>
+
